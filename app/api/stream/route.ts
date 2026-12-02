@@ -25,6 +25,12 @@ import { UA_PLAYER } from "@/lib/server-config";
 
 // 300 s es el máximo del plan Hobby con Fluid Compute; en Pro puedes subirlo a 800.
 export const maxDuration = 300;
+/**
+ * Cerramos nosotros la respuesta 5 s antes del límite: un final limpio (en vez de
+ * que Vercel mate la función) permite al reproductor empalmar la conexión de relevo
+ * que ya abrió (ver lib/mse-stream.ts) o reconectar al instante.
+ */
+const GRACEFUL_END_MS = (maxDuration - 5) * 1000;
 
 export async function GET(request: Request) {
   await connection();
@@ -88,6 +94,8 @@ function toWebStream(res: IcyResponse, signal: AbortSignal): ReadableStream<Uint
   // Si el servidor se queda mudo 20 s, cortamos: el cliente se reconectará.
   socket.setTimeout(20_000, () => socket.destroy(new Error("upstream idle")));
   signal.addEventListener("abort", () => socket.destroy(), { once: true });
+  const lifetime = setTimeout(() => socket.destroy(), GRACEFUL_END_MS); // "close" → cierre limpio
+  socket.once("close", () => clearTimeout(lifetime));
 
   let closed = false;
   return new ReadableStream<Uint8Array>(

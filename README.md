@@ -188,7 +188,10 @@ Otros detalles:
 ### Límites del proxy en Vercel
 
 - **Duración:** cada conexión dura como máximo `maxDuration` (300 s en Hobby con Fluid Compute, hasta
-  800 s en Pro). Al cortarse, el reproductor se reconecta en ~1 s y se oye un salto mínimo.
+  800 s en Pro); el proxy la cierra limpiamente 5 s antes. En Chrome, Edge, Firefox, Android y Smart TV
+  con MSE (`lib/mse-stream.ts`) el reproductor abre la conexión de relevo a los 240 s y empalma los bytes
+  exactos: **no se oye ningún corte**. En iOS (y navegadores sin MSE) se usa `<audio>` normal y se
+  reconecta al instante, con un salto breve.
 - **Ancho de banda:** todo el audio pasa por Vercel. A 128 kbps son **≈ 58 MB por oyente y hora**.
   El plan Hobby incluye unos 100 GB/mes de transferencia, que son unas **1.700 horas de escucha al mes**.
 - **Estadísticas de Icecast:** los oyentes del proxy aparecen con IPs de Vercel.
@@ -243,4 +246,5 @@ desde el Marketplace de Vercel) que guarde cada título nuevo.
 | No aparece el título de la canción | Tu programa de emisión (BUTT, Mixxx, SAM, RadioDJ…) debe enviar metadatos ("Artista - Título"). |
 | El botón "Instalar" no abre la ventana del navegador | El navegador no lo permite (iOS, Firefox) o ya está instalada: se muestra la guía paso a paso. |
 | Cambié el logo y no se ve | Ejecuta `npm run icons` y vuelve a desplegar. En local borra `.next/cache/images` (caché de imágenes optimizadas). Si la app ya estaba instalada, sube `VERSION` en `public/sw.js`. |
-| Corte cada 5 minutos | Es el límite del proxy en Vercel. La reconexión es automática; para evitarlo del todo usa un stream HTTPS. |
+| Corte cada 5 minutos | Es el límite del proxy en Vercel. Con MSE el relevo es sin cortes; en iOS la reconexión es automática. Para evitarlo del todo usa un stream HTTPS. |
+| Cortes también en VLC / enlace directo | El problema está en la emisión (programa encoder o conexión de subida de quien transmite), no en la web. Revisa en `/status.xsl` si "Mount started" cambia a menudo. |

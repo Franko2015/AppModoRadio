@@ -42,6 +42,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BG = "#0B0C10";
 const BG_RGB = { r: 11, g: 12, b: 16 };
 const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 };
+/** Salida de los PNG públicos: paleta cuantizada (mucho más livianos, misma apariencia). */
+const PNG_OUT = { palette: true, quality: 90, effort: 10, compressionLevel: 9 };
 
 const candidates = ["logo.png", "logo.webp", "logo.jpg", "logo.jpeg", "logo.svg", "logo-placeholder.svg"].map((f) =>
   path.join(root, "brand", f),
@@ -162,7 +164,8 @@ async function square(size, { padding = 0, background = CLEAR } = {}) {
   const resized = await sharp(logo).resize(inner, inner, { fit: "contain", background: CLEAR }).png().toBuffer();
   return sharp({ create: { width: size, height: size, channels: 4, background } })
     .composite([{ input: resized, gravity: "center" }])
-    .png({ compressionLevel: 9 });
+    // PNG con paleta: ~4 veces más liviano y visualmente idéntico.
+    .png(PNG_OUT);
 }
 
 // Logo de la web: se muestra dentro de un disco circular → margen para no cortar las esquinas.
@@ -191,6 +194,6 @@ const ogBg = Buffer.from(`
   <rect width="1200" height="630" fill="url(#g)"/>
 </svg>`);
 const ogLogo = await sharp(logo).resize(760, 460, { fit: "contain", background: CLEAR }).png().toBuffer();
-await sharp(ogBg).composite([{ input: ogLogo, gravity: "center" }]).png().toFile(out("public", "og.png"));
+await sharp(ogBg).composite([{ input: ogLogo, gravity: "center" }]).png(PNG_OUT).toFile(out("public", "og.png"));
 
 console.log("✔ Logo e iconos generados en public/, public/icons/ y app/ (revisa brand/logo-processed.png)");

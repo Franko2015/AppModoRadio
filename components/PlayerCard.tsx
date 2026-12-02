@@ -40,7 +40,7 @@ export function NowPlayingText({ size = "default" }: { size?: "default" | "tv" }
 }
 
 export function PlayerCard() {
-  const { status, errorMessage, sourceLabel, setTvMode, setHelpOpen, nowPlaying } = usePlayer();
+  const { status, errorMessage, sourceLabel, tvMode, setTvMode, setHelpOpen, nowPlaying } = usePlayer();
 
   return (
     <section
@@ -98,7 +98,7 @@ export function PlayerCard() {
       </div>
 
       {/* Ecualizador / skyline animado */}
-      <Visualizer active={status === "playing"} className="relative z-0 -mt-6 block h-24 w-full sm:h-32 lg:h-40" />
+      <Visualizer active={status === "playing"} paused={tvMode} className="relative z-0 -mt-6 block h-24 w-full sm:h-32 lg:h-40" />
     </section>
   );
 }

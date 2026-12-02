@@ -8,6 +8,10 @@
  * en iOS, y con audio de otro origen (sin CORS) devuelve silencio. Para una
  * radio, que siga sonando con el celular bloqueado es lo prioritario, así que la
  * animación es procedural: "baila" mientras suena y reposa en pausa.
+ *
+ * RENDIMIENTO: dibuja a 30 fps (15 en reposo) y se detiene por completo cuando
+ * el lienzo no está en pantalla (scroll, Modo TV encima) o la pestaña está oculta,
+ * para dejar CPU libre al audio en teléfonos modestos y Smart TV.
  */
 import { useEffect, useRef } from "react";
 
@@ -20,17 +24,21 @@ interface Props {
   intensity?: number;
   /** Dibuja también una onda continua sobre las barras. */
   wave?: boolean;
+  /** Detiene la animación (p. ej. cuando otra vista la tapa por completo). */
+  paused?: boolean;
 }
 
-export function Visualizer({ active, className, bars, intensity = 1, wave = true }: Props) {
+export function Visualizer({ active, className, bars, intensity = 1, wave = true, paused = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeRef = useRef(active);
+  const pausedRef = useRef(paused);
   const kickRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     activeRef.current = active;
-    kickRef.current?.(); // con "reducir movimiento" el bucle se detiene: lo reactivamos
-  }, [active]);
+    pausedRef.current = paused;
+    kickRef.current?.(); // el bucle puede estar detenido: lo reactivamos
+  }, [active, paused]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -48,6 +56,9 @@ export function Visualizer({ active, className, bars, intensity = 1, wave = true
     let raf = 0;
     let energy = 0; // 0 = reposo, 1 = sonando (transición suave)
     let t = 0;
+    let lastFrame = 0;
+    let onScreen = true;
+    let grad: CanvasGradient | null = null;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -57,6 +68,10 @@ export function Visualizer({ active, className, bars, intensity = 1, wave = true
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      grad = ctx.createLinearGradient(0, height, 0, 0);
+      grad.addColorStop(0, "rgba(225,29,72,0.95)"); // rojo RADIO
+      grad.addColorStop(0.55, "rgba(244,63,94,0.85)");
+      grad.addColorStop(1, "rgba(251,191,36,0.95)"); // dorado
       const next = bars ?? Math.max(16, Math.min(96, Math.round(width / 14)));
       if (next !== count) {
         count = next;
@@ -72,22 +87,41 @@ export function Visualizer({ active, className, bars, intensity = 1, wave = true
       }
     };
 
-    const draw = () => {
-      t += 1 / 60;
+    const running = () => onScreen && !pausedRef.current && !document.hidden;
+
+    const loop = (now: number) => {
+      raf = 0;
+      if (!running()) return;
+      const settled = !activeRef.current && energy < 0.01;
+      // 30 fps sonando, 15 fps en reposo: a simple vista es igual de fluido.
+      const minGap = settled ? 1000 / 15 - 2 : 1000 / 30 - 2;
+      if (now - lastFrame < minGap) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      // Avance del tiempo según lo transcurrido (máx. 0,1 s tras una pausa).
+      const steps = lastFrame ? Math.min(6, (now - lastFrame) / (1000 / 60)) : 1;
+      lastFrame = now;
+      draw(steps);
+      if (!reduceMotion || Math.abs((activeRef.current ? 1 : 0) - energy) > 0.01) raf = requestAnimationFrame(loop);
+    };
+    const schedule = () => {
+      if (!raf && running()) raf = requestAnimationFrame(loop);
+    };
+
+    const draw = (steps = 1) => {
+      t += steps / 60;
       const target = activeRef.current ? 1 : 0;
-      energy += (target - energy) * 0.04;
+      energy += (target - energy) * (1 - Math.pow(1 - 0.04, steps));
+      const ease = activeRef.current ? 0.22 : 0.08;
+      const follow = 1 - Math.pow(1 - ease, steps);
 
       ctx.clearRect(0, 0, width, height);
       const gap = Math.max(2, width / count / 4);
       const bw = width / count - gap;
 
-      const grad = ctx.createLinearGradient(0, height, 0, 0);
-      grad.addColorStop(0, "rgba(225,29,72,0.95)"); // rojo RADIO
-      grad.addColorStop(0.55, "rgba(244,63,94,0.85)");
-      grad.addColorStop(1, "rgba(251,191,36,0.95)"); // dorado
-
       for (let i = 0; i < count; i++) {
-        if (Math.random() < 0.12) {
+        if (Math.random() < 1 - Math.pow(1 - 0.12, steps)) {
           // Nuevo objetivo: mezcla de "graves" lentos y "agudos" rápidos.
           const x = i / count;
           const bass = 0.55 + 0.35 * Math.sin(t * 2.1 + x * 3);
@@ -98,11 +132,11 @@ export function Visualizer({ active, className, bars, intensity = 1, wave = true
         const live = targets[i] * intensity;
         const rest = skyline[i] + Math.sin(t * 0.8 + i * 0.5) * 0.01;
         const goal = rest * (1 - energy) + live * energy;
-        heights[i] += (goal - heights[i]) * (activeRef.current ? 0.22 : 0.08);
+        heights[i] += (goal - heights[i]) * follow;
 
         const h = Math.max(2, heights[i] * height);
         const x = i * (bw + gap) + gap / 2;
-        ctx.fillStyle = grad;
+        ctx.fillStyle = grad ?? "#E11D48";
         ctx.globalAlpha = 0.35 + 0.65 * energy;
         roundRect(ctx, x, height - h, bw, h, Math.min(4, bw / 2));
         // "Ventanitas" encendidas en reposo, como en el skyline del logo.
@@ -131,8 +165,6 @@ export function Visualizer({ active, className, bars, intensity = 1, wave = true
         ctx.lineWidth = 2;
         ctx.stroke();
       }
-
-      if (!reduceMotion || Math.abs(target - energy) > 0.01) raf = requestAnimationFrame(draw);
     };
 
     resize();
@@ -141,24 +173,23 @@ export function Visualizer({ active, className, bars, intensity = 1, wave = true
       if (reduceMotion) draw();
     });
     ro.observe(canvas);
-    raf = requestAnimationFrame(draw);
 
-    // Ahorra batería: sin animación con la pestaña oculta.
-    const onVis = () => {
-      cancelAnimationFrame(raf);
-      if (!document.hidden) raf = requestAnimationFrame(draw);
-    };
-    document.addEventListener("visibilitychange", onVis);
-    kickRef.current = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(draw);
-    };
+    // Sin animación fuera de pantalla (scroll, Modo TV encima) ni con la pestaña oculta.
+    const io = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      schedule();
+    });
+    io.observe(canvas);
+    document.addEventListener("visibilitychange", schedule);
+    kickRef.current = schedule;
+    schedule();
 
     return () => {
       kickRef.current = null;
       cancelAnimationFrame(raf);
       ro.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
+      io.disconnect();
+      document.removeEventListener("visibilitychange", schedule);
     };
   }, [bars, intensity, wave]);
 

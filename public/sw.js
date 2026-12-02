@@ -8,10 +8,11 @@
  *
  * Cambia VERSION cuando quieras forzar a todos a descargar la versión nueva.
  */
-const VERSION = "modo-radio-v1";
+const VERSION = "modo-radio-v2"; // v2: imágenes comprimidas (borra la caché con las pesadas)
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
-const PRECACHE = ["/", "/offline.html", "/manifest.json", "/logo.png", "/icons/icon-192.png", "/icons/icon-512.png"];
+// Lo mínimo para abrir sin conexión: se descarga al instalar, a la vez que el audio.
+const PRECACHE = ["/", "/offline.html", "/manifest.json", "/logo.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

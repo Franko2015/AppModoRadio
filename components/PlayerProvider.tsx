@@ -14,6 +14,9 @@
  *    (con un parámetro anti-caché) para volver al momento en vivo.
  *  - Si una fuente que ya sonaba se corta (p. ej. el proxy llega a su
  *    maxDuration en Vercel, o se cae la red), se reconecta automáticamente.
+ *  - Con el proxy, donde el navegador lo permite, el audio se alimenta por MSE
+ *    (lib/mse-stream.ts): la conexión se renueva antes del corte de Vercel y se
+ *    empalma sin silencios. Si MSE falla, se usa el <audio> normal.
  *
  * Además gestiona: volumen/mute persistentes, sondeo de /api/now-playing,
  * historial local de respaldo, Media Session API (pantalla de bloqueo) y teclas
@@ -30,6 +33,7 @@ import {
   type ReactNode,
 } from "react";
 import { canControlVolume } from "@/lib/device";
+import { attachMseStream, canUseMseStream, type MseStreamHandle } from "@/lib/mse-stream";
 import { SITE, STREAM_PUBLIC } from "@/lib/site";
 import type { NowPlaying, Track } from "@/lib/types";
 
@@ -38,6 +42,8 @@ export type PlayerStatus = "idle" | "connecting" | "playing" | "paused" | "error
 interface Source {
   url: string;
   label: string;
+  /** Alimentar el <audio> por Media Source Extensions (reconexión sin cortes). */
+  mse?: boolean;
 }
 
 interface PlayerContextValue {
@@ -85,8 +91,8 @@ const UNLOAD_AFTER_PAUSE_MS = 10_000; // corta la descarga tras 10 s en pausa
  */
 function buildSources(detectedUrl: string | null): Source[] {
   const list: Source[] = [];
-  const add = (url: string | null | undefined, label: string) => {
-    if (url && !list.some((s) => s.url === url)) list.push({ url, label });
+  const add = (url: string | null | undefined, label: string, mse = false) => {
+    if (url && !list.some((s) => s.url === url && !!s.mse === mse)) list.push({ url, label, mse });
   };
   const pageIsHttp = window.location.protocol === "http:";
   const direct = detectedUrl || STREAM_PUBLIC.directUrl;
@@ -97,7 +103,10 @@ function buildSources(detectedUrl: string | null): Source[] {
     add(STREAM_PUBLIC.directUrl, "Señal directa");
     STREAM_PUBLIC.altDirectUrls.forEach((u) => add(u, "Señal directa (alternativa)"));
   }
-  if (STREAM_PUBLIC.proxyUrl) add(STREAM_PUBLIC.proxyUrl, "Señal segura");
+  if (STREAM_PUBLIC.proxyUrl) {
+    if (canUseMseStream()) add(STREAM_PUBLIC.proxyUrl, "Señal segura", true);
+    add(STREAM_PUBLIC.proxyUrl, "Señal segura");
+  }
   // Último intento: algunos navegadores de Smart TV todavía permiten audio HTTP en HTTPS.
   if (!pageIsHttp) add(direct, "Señal directa (HTTP)");
   return list;
@@ -107,7 +116,9 @@ function cacheBust(url: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
 }
 
-function unload(audio: HTMLAudioElement) {
+function unload(audio: HTMLAudioElement, mse: { current: MseStreamHandle | null }) {
+  mse.current?.destroy();
+  mse.current = null;
   audio.pause();
   audio.removeAttribute("src");
   audio.load(); // cierra la conexión de red
@@ -141,6 +152,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const unloadTimerRef = useRef<number | undefined>(undefined);
   const lastToggleRef = useRef(0);
   const streamUrlRef = useRef<string | null>(null);
+  const mseRef = useRef<MseStreamHandle | null>(null);
 
   const clearTimers = () => {
     window.clearTimeout(connectTimerRef.current);
@@ -162,7 +174,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       // Se agotaron todas las fuentes.
       wantPlayRef.current = false;
       genRef.current++;
-      unload(audio);
+      unload(audio, mseRef);
       setStatus("error");
       setErrorMessage(
         "No pudimos conectar con la señal. Puede que la radio esté fuera del aire o que tu navegador bloquee el audio.",
@@ -178,7 +190,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setSourceLabel(source.label);
     setErrorMessage(null);
 
-    audio.src = cacheBust(source.url);
+    mseRef.current?.destroy();
+    mseRef.current = null;
+    if (source.mse) {
+      mseRef.current = attachMseStream(audio, {
+        url: source.url,
+        onFatal: () => {
+          if (gen === genRef.current) engineRef.current?.fail(gen);
+        },
+      });
+    } else {
+      audio.src = cacheBust(source.url);
+    }
     // ⚠️ play() se llama sin await previo para conservar el "gesto del usuario" en iOS.
     const promise = audio.play();
     promise?.catch((err: DOMException) => {
@@ -186,7 +209,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (err.name === "NotAllowedError") {
         // Autoplay bloqueado: hace falta un toque explícito del usuario.
         wantPlayRef.current = false;
-        unload(audio);
+        unload(audio, mseRef);
         setStatus("paused");
         setErrorMessage("Tu navegador pidió confirmación: pulsa Play otra vez para escuchar.");
         return;
@@ -210,7 +233,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         genRef.current++; // invalida eventos del intento anterior
         setStatus("connecting");
         window.clearTimeout(retryTimerRef.current);
-        retryTimerRef.current = window.setTimeout(() => start(idx), 700 * retriesRef.current);
+        // El primer reintento es inmediato: un corte planificado del proxy no debe oírse.
+        retryTimerRef.current = window.setTimeout(() => start(idx), retriesRef.current === 1 ? 0 : 700 * retriesRef.current);
         return;
       }
       retriesRef.current = 0;
@@ -245,7 +269,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // Mantener la fuente cargada unos segundos deja visibles los controles de la
     // pantalla de bloqueo; después cortamos la descarga para ahorrar datos.
     unloadTimerRef.current = window.setTimeout(() => {
-      if (!wantPlayRef.current) unload(audio);
+      if (!wantPlayRef.current) unload(audio, mseRef);
     }, UNLOAD_AFTER_PAUSE_MS);
   }, []);
 
@@ -369,6 +393,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     let stopped = false;
     let timer: number | undefined;
     let controller: AbortController | null = null;
+    let lastKey = "";
 
     const schedule = () => {
       if (!stopped) timer = window.setTimeout(load, document.hidden ? STREAM_PUBLIC.pollHiddenMs : STREAM_PUBLIC.pollMs);
@@ -384,7 +409,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (res.ok) {
           const data = (await res.json()) as NowPlaying;
           if (data.mount) streamUrlRef.current = data.streamUrl;
-          if (!stopped) {
+          // Solo re-renderizamos si algo cambió (no por la hora de consulta).
+          const key = JSON.stringify({ ...data, updatedAt: null });
+          if (!stopped && key !== lastKey) {
+            lastKey = key;
             setNowPlaying(data);
             if (data.current) rememberTrack(data.current);
           }
@@ -506,7 +534,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle, play, pause, toggleMute]);
 
-  useEffect(() => () => clearTimers(), []);
+  useEffect(
+    () => () => {
+      clearTimers();
+      mseRef.current?.destroy();
+    },
+    [],
+  );
 
   const value: PlayerContextValue = {
     status,

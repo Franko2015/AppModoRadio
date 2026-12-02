@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+    Logo PROVISIONAL de Modo Radio (inspirado en la identidad descrita).
+    Reemplázalo por tu logo real: guarda tu archivo como brand/logo.png
+    (cuadrado, mínimo 1024x1024, idealmente con fondo transparente)
+    y ejecuta:  npm run icons
+  -->
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDE68A"/>
+      <stop offset=".5" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".55" stop-color="#E5E7EB"/>
+      <stop offset="1" stop-color="#9CA3AF"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FB7185"/>
+      <stop offset=".45" stop-color="#E11D48"/>
+      <stop offset="1" stop-color="#9F1239"/>
+    </linearGradient>
+    <radialGradient id="bg" cx=".5" cy=".38" r=".7">
+      <stop offset="0" stop-color="#232634"/>
+      <stop offset="1" stop-color="#0B0C10"/>
+    </radialGradient>
+    <linearGradient id="city" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A2E3A"/>
+      <stop offset="1" stop-color="#13151B"/>
+    </linearGradient>
+    <clipPath id="inner"><circle cx="256" cy="256" r="214"/></clipPath>
+  </defs>
+
+  <!-- aro dorado -->
+  <circle cx="256" cy="256" r="250" fill="#0B0C10"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="url(#gold)" stroke-width="18"/>
+  <circle cx="256" cy="256" r="214" fill="url(#bg)"/>
+
+  <!-- skyline -->
+  <g clip-path="url(#inner)">
+    <path fill="url(#city)" d="M40 480V400H70V372H96V390H112V340H140V352H150V360H182V318H200V300H230V330H246V280H254V246H258V280H266V320H290V296H320V350H336V312H366V362H390V338H414V378H440V398H472V480Z"/>
+    <g fill="#FBBF24" opacity=".55">
+      <rect x="120" y="352" width="4" height="4"/><rect x="128" y="366" width="4" height="4"/>
+      <rect x="206" y="314" width="4" height="4"/><rect x="216" y="330" width="4" height="4"/>
+      <rect x="300" y="310" width="4" height="4"/><rect x="308" y="326" width="4" height="4"/>
+      <rect x="344" y="326" width="4" height="4"/><rect x="354" y="342" width="4" height="4"/>
+      <rect x="250" y="296" width="4" height="4"/>
+    </g>
+  </g>
+
+  <!-- ondas de radio -->
+  <g fill="none" stroke="url(#gold)" stroke-linecap="round">
+    <path d="M92 196a190 190 0 0 0 0 96" stroke-width="9" opacity=".95"/>
+    <path d="M70 178a222 222 0 0 0 0 132" stroke-width="7" opacity=".6"/>
+    <path d="M420 196a190 190 0 0 1 0 96" stroke-width="9" opacity=".95"/>
+    <path d="M442 178a222 222 0 0 1 0 132" stroke-width="7" opacity=".6"/>
+  </g>
+
+  <!-- lettering -->
+  <g font-family="Impact, Anton, 'Arial Black', 'Helvetica Neue', Arial, sans-serif" font-weight="900" text-anchor="middle">
+    <text x="256" y="262" font-size="130" letter-spacing="3" fill="url(#silver)" stroke="#0B0C10" stroke-width="6" paint-order="stroke">MODO</text>
+    <text x="256" y="348" font-size="88" letter-spacing="6" fill="url(#red)" stroke="#0B0C10" stroke-width="5" paint-order="stroke">RADIO</text>
+  </g>
+  <text x="256" y="394" text-anchor="middle" font-family="'Arial Black', Arial, sans-serif" font-weight="800" font-size="15.5" letter-spacing="1.6" fill="#FBBF24">MÚSICA VARIADA Y TENDENCIA.</text>
+</svg>

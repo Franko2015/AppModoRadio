@@ -141,20 +141,31 @@ async function icecastFromStatusHtml(): Promise<IcecastMount[]> {
   });
 }
 
-// Mounts descubiertos (se recuerdan 60 s por instancia).
+// Último estado leído (por instancia). OJO: incluye el título de la canción, así
+// que "Ahora suena" lo pide casi fresco; el proxy de audio tolera algo más viejo.
 let mountCache: { at: number; mounts: IcecastMount[]; source: MetadataSource } | null = null;
+/** Página de estado que respondió la última vez (evita pedir cada vez una que da 404). */
+let preferredStatus: "icecast-json" | "icecast-status" | null = null;
+const MOUNTS_TTL_NOW_PLAYING_MS = 2_000;
+const MOUNTS_TTL_STREAM_MS = 60_000;
 
-async function discoverIcecastMounts(): Promise<{ mounts: IcecastMount[]; source: MetadataSource }> {
-  if (mountCache && Date.now() - mountCache.at < 60_000 && mountCache.mounts.length) return mountCache;
+async function readStatus(kind: "icecast-json" | "icecast-status"): Promise<IcecastMount[]> {
+  return kind === "icecast-json" ? icecastFromJson() : icecastFromStatusHtml();
+}
+
+async function discoverIcecastMounts(maxAgeMs: number): Promise<{ mounts: IcecastMount[]; source: MetadataSource }> {
+  if (mountCache && Date.now() - mountCache.at < maxAgeMs && mountCache.mounts.length) return mountCache;
   let result: { mounts: IcecastMount[]; source: MetadataSource } = { mounts: [], source: "none" };
-  try {
-    result = { mounts: await icecastFromJson(), source: "icecast-json" };
-  } catch (e) {
-    if (isUnreachable(e)) throw e;
+  // Primero la página que funcionó la última vez; luego las demás.
+  const order: Array<"icecast-json" | "icecast-status"> =
+    preferredStatus === "icecast-status" ? ["icecast-status", "icecast-json"] : ["icecast-json", "icecast-status"];
+  for (const kind of order) {
     try {
-      result = { mounts: await icecastFromStatusHtml(), source: "icecast-status" };
-    } catch (e2) {
-      if (isUnreachable(e2)) throw e2;
+      result = { mounts: await readStatus(kind), source: kind };
+      preferredStatus = kind;
+      break;
+    } catch (e) {
+      if (isUnreachable(e)) throw e;
     }
   }
   mountCache = { at: Date.now(), ...result };
@@ -178,7 +189,7 @@ export async function getStreamPathCandidates(): Promise<string[]> {
   };
   if (RADIO_SERVER.type === "icecast") {
     try {
-      const { mounts } = await discoverIcecastMounts();
+      const { mounts } = await discoverIcecastMounts(MOUNTS_TTL_STREAM_MS);
       add(pickMount(mounts)?.mount);
       mounts.forEach((m) => add(m.mount));
     } catch {
@@ -219,7 +230,7 @@ async function getStreamBitrate(mount: string): Promise<number | null> {
 }
 
 async function icecastCurrent(): Promise<CurrentInfo> {
-  const { mounts, source } = await discoverIcecastMounts();
+  const { mounts, source } = await discoverIcecastMounts(MOUNTS_TTL_NOW_PLAYING_MS);
   const m = pickMount(mounts);
   if (m) {
     // Si la página de estado no trae la canción, la leemos de los metadatos ICY.
@@ -341,11 +352,22 @@ async function getHistory(): Promise<{ tracks: Track[]; source: HistorySource }>
 }
 
 // Caché por instancia para no saturar el servidor (la CDN de Vercel añade otra capa).
+// Corta a propósito: el título debe cambiar en la web pocos segundos después que en la radio.
 let memo: { at: number; data: NowPlaying } | null = null;
-const MEMO_MS = 8_000;
+const MEMO_MS = 2_000;
+
+// Si llegan varias peticiones a la vez, comparten la misma consulta al servidor de radio.
+let inflight: Promise<NowPlaying> | null = null;
 
 export async function getNowPlaying(): Promise<NowPlaying> {
   if (memo && Date.now() - memo.at < MEMO_MS) return memo.data;
+  inflight ??= fetchNowPlaying().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+async function fetchNowPlaying(): Promise<NowPlaying> {
 
   const [currentRes, historyRes] = await Promise.allSettled([getCurrent(), getHistory()]);
   const history = historyRes.status === "fulfilled" ? historyRes.value : { tracks: [], source: "none" as const };

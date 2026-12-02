@@ -64,6 +64,8 @@ export const STREAM_PUBLIC = {
   altDirectUrls: ["http://176.227.215.27:22372/stream"],
   httpsUrl: process.env.NEXT_PUBLIC_STREAM_HTTPS_URL || "",
   proxyUrl: process.env.NEXT_PUBLIC_DISABLE_PROXY === "true" ? "" : "/api/stream",
-  /** Cada cuánto se consulta /api/now-playing (ms). */
-  pollMs: 15_000,
+  /** Cada cuánto se consulta /api/now-playing (ms) con la página a la vista. */
+  pollMs: 5_000,
+  /** Con la pestaña oculta pero sonando (pantalla bloqueada): basta con menos. */
+  pollHiddenMs: 15_000,
 } as const;

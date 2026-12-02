@@ -371,7 +371,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     let controller: AbortController | null = null;
 
     const schedule = () => {
-      if (!stopped) timer = window.setTimeout(load, STREAM_PUBLIC.pollMs);
+      if (!stopped) timer = window.setTimeout(load, document.hidden ? STREAM_PUBLIC.pollHiddenMs : STREAM_PUBLIC.pollMs);
     };
     async function load() {
       window.clearTimeout(timer);

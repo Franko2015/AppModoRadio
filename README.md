@@ -202,7 +202,7 @@ Caddy/Nginx + Let's Encrypt, o un Cloudflare Tunnel delante de un relay.
 
 ## 📡 Metadatos de Icecast
 
-`/api/now-playing` (respuesta guardada 10 s en la CDN de Vercel, así el servidor no se satura) obtiene los datos así:
+`/api/now-playing` (respuesta guardada 3 s en la CDN de Vercel: el título cambia en pocos segundos sin saturar el servidor) obtiene los datos así:
 
 1. `/status-json.xsl`. En tu servidor de listen2myradio está **desactivado** (responde 404).
 2. `/status.xsl`: se leen el **mount**, la **canción actual**, los **oyentes** y los **kbps**.
@@ -238,7 +238,7 @@ desde el Marketplace de Vercel) que guarde cada título nuevo.
 
 | Síntoma | Causa probable / solución |
 |---|---|
-| Dice **"Fuera del aire"** | No hay ningún DJ o encoder conectado a Icecast. Conéctate y en ~15 s cambia solo. |
+| Dice **"Fuera del aire"** | No hay ningún DJ o encoder conectado a Icecast. Conéctate y en ~5–10 s cambia solo. |
 | Suena en local pero no en Vercel | Revisa que el mount sea correcto (`STREAM_MOUNT`) y abre `https://tu-sitio/api/stream`: el mensaje de error dice qué ruta falló. |
 | No aparece el título de la canción | Tu programa de emisión (BUTT, Mixxx, SAM, RadioDJ…) debe enviar metadatos ("Artista - Título"). |
 | El botón "Instalar" no abre la ventana del navegador | El navegador no lo permite (iOS, Firefox) o ya está instalada: se muestra la guía paso a paso. |

@@ -20,8 +20,8 @@
  */
 import { connection } from "next/server";
 import { icyRequest, type IcyResponse } from "@/lib/icy-client";
-import { getStreamPathCandidates } from "@/lib/metadata";
-import { UA_PLAYER } from "@/lib/server-config";
+import { getDiscoveredMounts, rememberBitrate } from "@/lib/metadata";
+import { RADIO_SERVER, UA_PLAYER } from "@/lib/server-config";
 
 // 300 s es el máximo del plan Hobby con Fluid Compute; en Pro puedes subirlo a 800.
 export const maxDuration = 300;
@@ -39,10 +39,17 @@ export async function GET(request: Request) {
     return new Response("Proxy deshabilitado", { status: 404 });
   }
 
-  const paths = await getStreamPathCandidates();
+  // Primero el mount configurado (/stream) sin consultar antes la página de estado.
+  // Solo si ninguno responde, buscamos los mounts activos y probamos esos.
+  const paths = [...new Set([RADIO_SERVER.mount, ...RADIO_SERVER.fallbackMounts])];
+  const tried = new Set<string>();
+  let discovered = false;
   let lastError = "sin respuesta";
 
-  for (const path of paths) {
+  for (let i = 0; i < paths.length; i++) {
+    const path = paths[i];
+    if (tried.has(path)) continue;
+    tried.add(path);
     let res: IcyResponse | null = null;
     try {
       res = await icyRequest(path, {
@@ -55,8 +62,13 @@ export async function GET(request: Request) {
       if (res.status !== 200 || type.includes("text/html")) {
         lastError = `${path} → ${res.status} ${type}`;
         res.socket.destroy();
+        if (i === paths.length - 1 && !discovered) {
+          discovered = true;
+          paths.push(...(await getDiscoveredMounts()).filter((m) => !tried.has(m)));
+        }
         continue;
       }
+      rememberBitrate(path, res.headers["icy-br"]);
       return new Response(toWebStream(res, request.signal), {
         status: 200,
         headers: {

@@ -144,9 +144,13 @@ async function icecastFromStatusHtml(): Promise<IcecastMount[]> {
 // Último estado leído (por instancia). OJO: incluye el título de la canción, así
 // que "Ahora suena" lo pide casi fresco; el proxy de audio tolera algo más viejo.
 let mountCache: { at: number; mounts: IcecastMount[]; source: MetadataSource } | null = null;
-/** Página de estado que respondió la última vez (evita pedir cada vez una que da 404). */
-let preferredStatus: "icecast-json" | "icecast-status" | null = null;
-const MOUNTS_TTL_NOW_PLAYING_MS = 2_000;
+/**
+ * Página de estado que respondió la última vez. Empezamos por /status.xsl porque
+ * listen2myradio tiene desactivado /status-json.xsl (404): así no gastamos una
+ * petición inútil cada vez que Vercel arranca una instancia nueva.
+ */
+let preferredStatus: "icecast-json" | "icecast-status" = "icecast-status";
+const MOUNTS_TTL_NOW_PLAYING_MS = 8_000;
 const MOUNTS_TTL_STREAM_MS = 60_000;
 
 async function readStatus(kind: "icecast-json" | "icecast-status"): Promise<IcecastMount[]> {
@@ -179,6 +183,21 @@ function pickMount(mounts: IcecastMount[]): IcecastMount | null {
 }
 
 /**
+ * Mounts activos según la página de estado (para cuando el configurado no responde).
+ * Devuelve [] si no se pudo leer.
+ */
+export async function getDiscoveredMounts(): Promise<string[]> {
+  if (RADIO_SERVER.type !== "icecast") return [];
+  try {
+    const { mounts } = await discoverIcecastMounts(MOUNTS_TTL_STREAM_MS);
+    const best = pickMount(mounts)?.mount;
+    return [...new Set([best, ...mounts.map((m) => m.mount)].filter((m): m is string => !!m))];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Lista ordenada de rutas a probar para el audio:
  * mounts activos descubiertos → mount configurado → mounts de respaldo.
  */
@@ -203,13 +222,19 @@ export async function getStreamPathCandidates(): Promise<string[]> {
 
 // Bitrate por mount, leído de las cabeceras del stream (cambia muy rara vez).
 const bitrateCache = new Map<string, { at: number; kbps: number | null }>();
-const BITRATE_TTL_MS = 10 * 60_000;
+const BITRATE_TTL_MS = 6 * 60 * 60_000;
+
+/** El proxy de audio ya recibe "icy-br": lo anotamos para no abrir otra conexión solo para leerlo. */
+export function rememberBitrate(mount: string, icyBr: string | undefined): void {
+  const kbps = toNumber(icyBr?.split(",")[0]);
+  if (kbps) bitrateCache.set(mount, { at: Date.now(), kbps });
+}
 
 /**
  * Algunos /status.xsl (como el de listen2myradio) no publican el bitrate.
  * Lo obtenemos de las cabeceras del propio stream ("icy-br" o "ice-audio-info")
- * abriendo la conexión y cerrándola al instante. Se cachea 10 minutos para no
- * sumar "oyentes fantasma" en Icecast.
+ * abriendo la conexión y cerrándola al instante. Se cachea 6 horas (y el proxy de
+ * audio lo actualiza sin coste) para no sumar "oyentes fantasma" en Icecast.
  */
 async function getStreamBitrate(mount: string): Promise<number | null> {
   const cached = bitrateCache.get(mount);
@@ -249,8 +274,12 @@ async function icecastCurrent(): Promise<CurrentInfo> {
       mount: m.mount,
     };
   }
-  // La página de estado no lista mounts (o no existe). Algunos hosts ocultan los
-  // mounts en /status.xsl, así que comprobamos el stream directamente vía ICY.
+  if (source !== "none") {
+    // La página de estado responde pero no lista ningún mount: nadie está transmitiendo.
+    // (No abrimos conexiones de prueba al stream: serían peticiones extra en cada consulta.)
+    return { online: false, title: "", listeners: null, bitrate: null, serverTitle: null, genre: null, source, mount: null };
+  }
+  // Sin página de estado: comprobamos el stream directamente vía ICY.
   const paths = [...new Set([RADIO_SERVER.mount, ...RADIO_SERVER.fallbackMounts])];
   // En paralelo (cada intento a un mount inexistente es un 404 rápido); gana el primero en orden.
   const probes = await Promise.all(paths.map((p) => readIcyTitle([p], 4000)));
@@ -266,10 +295,6 @@ async function icecastCurrent(): Promise<CurrentInfo> {
       source: "icy",
       mount: icy.path,
     };
-  }
-  if (source !== "none") {
-    // El servidor responde pero ningún mount emite: nadie está transmitiendo.
-    return { online: false, title: "", listeners: null, bitrate: null, serverTitle: null, genre: null, source, mount: null };
   }
   throw new Error("icecast: sin estado ni stream");
 }
@@ -352,9 +377,8 @@ async function getHistory(): Promise<{ tracks: Track[]; source: HistorySource }>
 }
 
 // Caché por instancia para no saturar el servidor (la CDN de Vercel añade otra capa).
-// Corta a propósito: el título debe cambiar en la web pocos segundos después que en la radio.
 let memo: { at: number; data: NowPlaying } | null = null;
-const MEMO_MS = 2_000;
+const MEMO_MS = 8_000;
 
 // Si llegan varias peticiones a la vez, comparten la misma consulta al servidor de radio.
 let inflight: Promise<NowPlaying> | null = null;

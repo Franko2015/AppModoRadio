@@ -394,9 +394,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     let timer: number | undefined;
     let controller: AbortController | null = null;
     let lastKey = "";
+    let offline = false;
 
     const schedule = () => {
-      if (!stopped) timer = window.setTimeout(load, document.hidden ? STREAM_PUBLIC.pollHiddenMs : STREAM_PUBLIC.pollMs);
+      if (stopped) return;
+      const ms =
+        offline && !wantPlayRef.current
+          ? STREAM_PUBLIC.pollOfflineMs
+          : document.hidden
+            ? STREAM_PUBLIC.pollHiddenMs
+            : STREAM_PUBLIC.pollMs;
+      timer = window.setTimeout(load, ms);
     };
     async function load() {
       window.clearTimeout(timer);
@@ -408,6 +416,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const res = await fetch("/api/now-playing", { cache: "no-store", signal: controller.signal });
         if (res.ok) {
           const data = (await res.json()) as NowPlaying;
+          offline = !data.online;
           if (data.mount) streamUrlRef.current = data.streamUrl;
           // Solo re-renderizamos si algo cambió (no por la hora de consulta).
           const key = JSON.stringify({ ...data, updatedAt: null });

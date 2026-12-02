@@ -77,7 +77,7 @@ export function InstallButton({ variant = "header" }: { variant?: "header" | "pa
     setHelpOpen(true);
   };
 
-  const cls = variant === "header" ? "btn-primary px-4 py-2.5 text-sm" : "btn-primary";
+  const cls = variant === "header" ? "btn-primary px-4 py-2.5 text-sm" : "btn-primary justify-center";
 
   return (
     <>

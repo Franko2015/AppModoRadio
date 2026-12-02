@@ -80,7 +80,7 @@ export function Modal({ open, onClose, title, children }: Props) {
         aria-modal="true"
         aria-labelledby={titleId}
         data-nav-scope
-        className="animate-rise relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-ink-850 p-6 shadow-2xl sm:rounded-3xl sm:p-8"
+        className="animate-rise relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-ink-850 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-8"
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <h2 id={titleId} className="font-display text-2xl uppercase tracking-wide text-white sm:text-3xl">

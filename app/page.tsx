@@ -19,7 +19,7 @@ export default function Home() {
         <PlayerCard />
 
         {/* 2. Historial + dispositivos / instalar */}
-        <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <div className="grid grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
           <HistoryList />
           <DevicesPanel />
         </div>

@@ -7,17 +7,27 @@
  *  - Wake Lock: evita que la TV/monitor entre en reposo mientras está abierto.
  *  - Control remoto: flechas + OK; "Back"/Escape para salir.
  *  - El cursor se oculta tras unos segundos sin moverse.
+ *  - En teléfonos se exige la pantalla en horizontal: en vertical se muestra un
+ *    aviso para girar el equipo y, donde se puede (Android), se bloquea la orientación.
  */
 import { useEffect, useRef, useState } from "react";
 import { SITE } from "@/lib/site";
 import { isBackKey } from "@/lib/keys";
-import { CloseIcon } from "./icons";
+import { CloseIcon, PhoneIcon } from "./icons";
 import { NowPlayingText } from "./PlayerCard";
 import { LiveBadge, LogoDisc, PlayButton, VolumeControl } from "./PlayerControls";
 import { usePlayer } from "./PlayerProvider";
 import { Visualizer } from "./Visualizer";
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
+type LockableOrientation = ScreenOrientation & { lock?: (o: "landscape") => Promise<void>; unlock?: () => void };
+
+/** Teléfono (táctil, sin puntero fino y con pantalla pequeña). Tablets y TVs quedan fuera. */
+function isPhone(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+  return touch && Math.min(window.screen.width, window.screen.height) < 768;
+}
 
 function Clock() {
   const [now, setNow] = useState<string>("");
@@ -27,7 +37,7 @@ function Clock() {
     const id = window.setInterval(tick, 10_000);
     return () => window.clearInterval(id);
   }, []);
-  return <span className="font-display text-3xl text-white/70 tabular-nums lg:text-5xl">{now}</span>;
+  return <span className="font-display text-3xl text-white/70 tabular-nums lg:text-5xl phone-landscape:text-2xl">{now}</span>;
 }
 
 export function TvMode() {
@@ -40,6 +50,8 @@ export function TvMode() {
     const root = rootRef.current;
     let wakeLock: WakeLockSentinelLike | null = null;
     let enteredFullscreen = false;
+    let lockedOrientation = false;
+    const orientation = screen.orientation as LockableOrientation | undefined;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -50,6 +62,15 @@ export function TvMode() {
       Promise.resolve(req())
         .then(() => {
           enteredFullscreen = true;
+          // Android/Chrome solo permite bloquear la orientación estando en pantalla completa.
+          if (isPhone() && orientation?.lock) {
+            return orientation
+              .lock("landscape")
+              .then(() => {
+                lockedOrientation = true;
+              })
+              .catch(() => {}); // iOS / sin soporte: queda el aviso para girar el teléfono
+          }
         })
         .catch(() => {});
     }
@@ -91,6 +112,13 @@ export function TvMode() {
       document.removeEventListener("fullscreenchange", onFsChange);
       window.removeEventListener("keydown", onKey);
       wakeLock?.release().catch(() => {});
+      if (lockedOrientation) {
+        try {
+          orientation?.unlock?.();
+        } catch {
+          /* ignorar */
+        }
+      }
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     };
   }, [tvMode, setTvMode]);
@@ -131,35 +159,66 @@ export function TvMode() {
       <div aria-hidden="true" className="ambient-blob ambient-blob--red" />
       <div aria-hidden="true" className="ambient-blob ambient-blob--gold" />
 
-      <header className="relative z-10 flex items-center justify-between gap-6 px-6 pt-6 sm:px-12 sm:pt-10">
+      {/* Teléfono en vertical: se pide girarlo. El contenido del Modo TV se oculta hasta entonces. */}
+      <RotatePrompt onExit={() => setTvMode(false)} />
+
+      <header className="relative z-10 flex items-center justify-between gap-6 px-6 pt-6 sm:px-12 sm:pt-10 phone-landscape:px-8 phone-landscape:pt-4 phone-portrait:hidden">
         <LiveBadge large />
         <Clock />
       </header>
 
-      <main className="relative z-10 grid flex-1 items-center gap-10 px-6 sm:px-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-20">
-        <LogoDisc className="mx-auto hidden w-full max-w-[min(32vw,30rem)] lg:block" />
+      <main className="relative z-10 grid min-h-0 flex-1 grid-cols-1 items-center gap-10 px-6 sm:px-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-20 phone-landscape:grid-cols-[auto_minmax(0,1fr)] phone-landscape:gap-8 phone-landscape:px-8 phone-portrait:hidden">
+        <LogoDisc className="mx-auto hidden w-full max-w-[min(32vw,30rem)] lg:block phone-landscape:block phone-landscape:w-[min(42vh,11rem)]" />
         <div className="min-w-0">
-          <p className="eyebrow mb-3 text-lg lg:text-2xl">Ahora suena</p>
+          <p className="eyebrow mb-3 text-lg lg:text-2xl phone-landscape:mb-1 phone-landscape:text-xs">Ahora suena</p>
           <NowPlayingText size="tv" />
           {previous && (
-            <p className="mt-6 truncate text-lg text-ash lg:text-2xl">
+            <p className="mt-6 truncate text-lg text-ash lg:text-2xl phone-landscape:mt-2 phone-landscape:text-sm">
               Antes sonó: <span className="text-silver">{previous.title}</span>
             </p>
           )}
 
           <div
-            className={`mt-10 flex flex-wrap items-center gap-6 transition-opacity duration-700 lg:gap-10 ${idle ? "opacity-40" : "opacity-100"}`}
+            className={`mt-10 flex flex-wrap items-center gap-6 transition-opacity duration-700 lg:gap-10 phone-landscape:mt-4 phone-landscape:flex-nowrap phone-landscape:gap-5 ${idle ? "opacity-40" : "opacity-100"}`}
           >
             <PlayButton size="xl" autoFocusDefault />
             <VolumeControl compact />
-            <button type="button" onClick={() => setTvMode(false)} className="btn-ghost text-lg lg:text-xl">
+            <button type="button" onClick={() => setTvMode(false)} className="btn-ghost text-lg lg:text-xl phone-landscape:px-4 phone-landscape:py-2.5 phone-landscape:text-base">
               <CloseIcon className="h-6 w-6" /> Salir
             </button>
           </div>
         </div>
       </main>
 
-      <Visualizer active={status === "playing"} intensity={0.75} className="relative z-0 block h-[18vh] w-full opacity-80" />
+      <Visualizer
+        active={status === "playing"}
+        intensity={0.75}
+        className="relative z-0 block h-[18vh] w-full shrink-0 opacity-80 phone-landscape:h-[14vh] phone-portrait:hidden"
+      />
+    </div>
+  );
+}
+
+/** Aviso para teléfonos en vertical: el Modo TV solo se usa en horizontal. Solo CSS, reacciona al girar al instante. */
+function RotatePrompt({ onExit }: { onExit: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="relative z-20 hidden flex-1 flex-col items-center justify-center gap-6 px-8 text-center phone-portrait:flex"
+    >
+      <div className="relative grid h-32 w-32 place-items-center rounded-full border border-gold/30 bg-gold/10">
+        <PhoneIcon className="h-16 w-16 animate-rotate-phone text-gold" />
+      </div>
+      <div className="space-y-3">
+        <p className="font-display text-4xl uppercase leading-none tracking-wide text-white">Gira tu teléfono</p>
+        <p className="mx-auto max-w-xs text-base text-silver">
+          El Modo TV se ve en <strong className="text-white">horizontal</strong>. Pon tu teléfono de lado para continuar.
+        </p>
+        <p className="mx-auto max-w-xs text-sm text-ash">Si la pantalla no gira, desactiva el bloqueo de rotación de tu teléfono.</p>
+      </div>
+      <button type="button" onClick={onExit} className="btn-ghost">
+        <CloseIcon className="h-5 w-5" /> Salir del Modo TV
+      </button>
     </div>
   );
 }

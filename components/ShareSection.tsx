@@ -81,7 +81,7 @@ export function ShareSection() {
   const waReady = !isPlaceholder(SITE.whatsappChannel);
 
   return (
-    <section id="comparte" aria-labelledby="comparte-titulo" className="grid gap-6 lg:grid-cols-2">
+    <section id="comparte" aria-labelledby="comparte-titulo" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       {/* Compartir */}
       <div className="panel">
         <p className="eyebrow">Corre la voz</p>
@@ -90,13 +90,13 @@ export function ShareSection() {
         </h2>
         <p className="mt-2 text-ash">Invita a tus amigos a escuchar {SITE.name} desde cualquier lugar del mundo.</p>
 
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-6 grid grid-cols-1 gap-3 min-[420px]:flex min-[420px]:flex-wrap">
           {canNativeShare && (
-            <button type="button" className="btn-primary" onClick={onNativeShare}>
+            <button type="button" className="btn-primary justify-center" onClick={onNativeShare}>
               <ShareIcon className="h-5 w-5" /> Compartir
             </button>
           )}
-          <button type="button" className="btn-ghost" onClick={onCopy} aria-live="polite">
+          <button type="button" className="btn-ghost justify-center" onClick={onCopy} aria-live="polite">
             {copied ? <CheckIcon className="h-5 w-5 text-gold" /> : <LinkIcon className="h-5 w-5" />}
             {copied ? "¡Enlace copiado!" : "Copiar enlace"}
           </button>
@@ -131,7 +131,7 @@ export function ShareSection() {
           rel="noopener noreferrer"
           aria-disabled={!waReady}
           tabIndex={waReady ? undefined : -1}
-          className={`wa-card mt-5 flex items-center gap-4 rounded-2xl border p-4 transition ${
+          className={`wa-card mt-5 flex items-center gap-3 rounded-2xl border p-3.5 transition sm:gap-4 sm:p-4 ${
             waReady ? "border-[#25D366]/30 bg-[#25D366]/10 hover:bg-[#25D366]/15" : "pointer-events-none border-white/10 bg-white/5 opacity-60"
           }`}
         >
@@ -154,13 +154,13 @@ export function ShareSection() {
               <li key={s.id}>
                 {ready ? (
                   <a href={s.url} target="_blank" rel="noopener noreferrer" className="social-chip">
-                    <Icon className="h-5 w-5" />
-                    <span>{s.label}</span>
+                    <Icon className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{s.label}</span>
                   </a>
                 ) : (
                   <span className="social-chip opacity-45" title="Próximamente">
-                    <Icon className="h-5 w-5" />
-                    <span>{s.label}</span>
+                    <Icon className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{s.label}</span>
                   </span>
                 )}
               </li>

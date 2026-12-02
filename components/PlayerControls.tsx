@@ -11,8 +11,8 @@ import { usePlayer } from "./PlayerProvider";
 export function PlayButton({ size = "lg", autoFocusDefault = false }: { size?: "md" | "lg" | "xl"; autoFocusDefault?: boolean }) {
   const { status, isActive, toggle } = usePlayer();
   const connecting = status === "connecting";
-  const dims = { md: "h-14 w-14", lg: "h-20 w-20 sm:h-24 sm:w-24", xl: "h-28 w-28 lg:h-36 lg:w-36" }[size];
-  const icon = { md: "h-6 w-6", lg: "h-9 w-9 sm:h-10 sm:w-10", xl: "h-12 w-12 lg:h-16 lg:w-16" }[size];
+  const dims = { md: "h-14 w-14", lg: "h-20 w-20 sm:h-24 sm:w-24", xl: "h-28 w-28 lg:h-36 lg:w-36 phone-landscape:h-16 phone-landscape:w-16" }[size];
+  const icon = { md: "h-6 w-6", lg: "h-9 w-9 sm:h-10 sm:w-10", xl: "h-12 w-12 lg:h-16 lg:w-16 phone-landscape:h-7 phone-landscape:w-7" }[size];
   const label = isActive ? "Pausar Modo Radio" : "Escuchar Modo Radio en vivo";
 
   return (
@@ -43,13 +43,17 @@ export function PlayButton({ size = "lg", autoFocusDefault = false }: { size?: "
 
 /* ───────────────────────────── Volumen ───────────────────────────── */
 
-export function VolumeControl({ compact = false }: { compact?: boolean }) {
+/**
+ * `fluid`: en móvil la barra ocupa el espacio libre junto al botón Play
+ * (evita que el control salte a otra línea en pantallas estrechas).
+ */
+export function VolumeControl({ compact = false, fluid = false }: { compact?: boolean; fluid?: boolean }) {
   const { volume, muted, canSetVolume, setVolume, toggleMute } = usePlayer();
   const effective = muted ? 0 : volume;
   const pct = Math.round(effective * 100);
 
   return (
-    <div className="flex items-center gap-3">
+    <div className={`flex items-center gap-3 ${fluid ? "min-w-0 flex-1 sm:flex-none" : ""}`}>
       <button
         type="button"
         onClick={toggleMute}
@@ -70,12 +74,12 @@ export function VolumeControl({ compact = false }: { compact?: boolean }) {
           onChange={(e) => setVolume(Number(e.target.value) / 100)}
           aria-label="Volumen"
           aria-valuetext={`${pct}%`}
-          className={`volume-range ${compact ? "w-24" : "w-32 sm:w-40"}`}
+          className={`volume-range ${compact ? "w-24" : fluid ? "w-full min-w-0 max-w-48 sm:w-40" : "w-32 sm:w-40"}`}
           style={{ ["--fill" as string]: `${pct}%` }}
         />
       ) : (
         // iOS no permite controlar el volumen por código: se usan los botones físicos.
-        !compact && <span className="text-xs text-ash">Usa los botones de volumen de tu dispositivo</span>
+        !compact && <span className="min-w-0 text-xs text-ash">Usa los botones de volumen de tu dispositivo</span>
       )}
     </div>
   );

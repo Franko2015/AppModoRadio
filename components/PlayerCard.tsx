@@ -14,9 +14,9 @@ export function NowPlayingText({ size = "default" }: { size?: "default" | "tv" }
 
   const titleCls =
     size === "tv"
-      ? "font-display text-5xl leading-[1.05] lg:text-7xl xl:text-8xl"
-      : "font-display text-4xl leading-[1.05] sm:text-5xl lg:text-6xl";
-  const artistCls = size === "tv" ? "text-2xl lg:text-4xl" : "text-lg sm:text-2xl";
+      ? "font-display text-5xl leading-[1.05] lg:text-7xl xl:text-8xl phone-landscape:text-4xl phone-landscape:line-clamp-2"
+      : "font-display text-[2.15rem] leading-[1.05] sm:text-5xl lg:text-6xl";
+  const artistCls = size === "tv" ? "text-2xl lg:text-4xl phone-landscape:mt-1 phone-landscape:text-lg phone-landscape:line-clamp-1" : "text-lg sm:text-2xl";
 
   if (metaLoading && !nowPlaying) {
     return (
@@ -33,7 +33,7 @@ export function NowPlayingText({ size = "default" }: { size?: "default" | "tv" }
   return (
     // aria-live: los lectores de pantalla anuncian el cambio de canción.
     <div aria-live="polite" aria-atomic="true">
-      <p className={`${titleCls} line-clamp-3 break-words uppercase text-white text-balance`}>{song}</p>
+      <p className={`${titleCls} line-clamp-3 wrap-anywhere uppercase text-white text-balance`}>{song}</p>
       <p className={`${artistCls} mt-2 line-clamp-2 font-semibold text-gold`}>{artist}</p>
     </div>
   );
@@ -52,8 +52,8 @@ export function PlayerCard() {
         {SITE.name} — {SITE.tagline} Radio online en vivo
       </h1>
 
-      <div className="relative z-10 grid items-center gap-8 p-6 sm:p-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:p-14">
-        <LogoDisc priority className="mx-auto w-[min(68vw,22rem)] lg:w-full lg:max-w-[26rem]" />
+      <div className="relative z-10 grid grid-cols-1 items-center gap-7 p-5 sm:gap-8 sm:p-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:p-14">
+        <LogoDisc priority className="mx-auto w-[min(60vw,22rem)] lg:w-full lg:max-w-[26rem]" />
 
         <div className="min-w-0">
           <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -69,16 +69,16 @@ export function PlayerCard() {
           <p className="eyebrow mb-2">Ahora suena</p>
           <NowPlayingText />
 
-          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-5">
+          <div className="mt-7 flex items-center gap-5 sm:mt-8 sm:gap-6">
             <PlayButton size="lg" autoFocusDefault />
-            <VolumeControl />
+            <VolumeControl fluid />
           </div>
 
-          <div className="mt-7 flex flex-wrap gap-3">
-            <button type="button" className="btn-ghost" onClick={() => setTvMode(true)}>
+          <div className="mt-7 grid grid-cols-1 gap-3 min-[420px]:flex min-[420px]:flex-wrap">
+            <button type="button" className="btn-ghost justify-center" onClick={() => setTvMode(true)}>
               <TvIcon className="h-5 w-5" /> Modo TV
             </button>
-            <button type="button" className="btn-ghost" onClick={() => setHelpOpen(true)}>
+            <button type="button" className="btn-ghost justify-center" onClick={() => setHelpOpen(true)}>
               <HelpIcon className="h-5 w-5" /> ¿Problemas para escuchar?
             </button>
           </div>

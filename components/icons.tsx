@@ -116,6 +116,16 @@ export const UsersIcon = (p: P) => (
     <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
   </svg>
 );
+export const ChevronLeftIcon = (p: P) => (
+  <svg {...stroke(p)}>
+    <path d="m15 18-6-6 6-6" />
+  </svg>
+);
+export const ChevronRightIcon = (p: P) => (
+  <svg {...stroke(p)}>
+    <path d="m9 18 6-6-6-6" />
+  </svg>
+);
 export const PhoneIcon = (p: P) => (
   <svg {...stroke(p)}>
     <rect width="14" height="20" x="5" y="2" rx="2" />
